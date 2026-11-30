@@ -1,0 +1,3 @@
+'use strict';
+// Falls back to in-memory storage where the browser blocks localStorage (private windows, sandboxed previews).
+(function(){try{const k='__gf_probe';window.localStorage.setItem(k,'1');window.localStorage.removeItem(k)}catch(e){const m={};const s={getItem:k=>Object.prototype.hasOwnProperty.call(m,k)?m[k]:null,setItem:(k,v)=>{m[k]=String(v)},removeItem:k=>{delete m[k]},clear:()=>{Object.keys(m).forEach(k=>delete m[k])},key:i=>Object.keys(m)[i]??null,get length(){return Object.keys(m).length}};try{Object.defineProperty(window,'localStorage',{value:s,configurable:true})}catch(_){}}})();
