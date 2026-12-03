@@ -131,6 +131,7 @@ const r1=render;render=function(){r1();const top=$('#v-top');if(top&&!$('#gf-liv
 /* reset: team only, and it resets the shared garage */
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#v-reset')&&!L.unlock.staff){e.stopImmediatePropagation();e.preventDefault();toast('Only the team can reset the live demo.')}},true);
 
+document.addEventListener('click',e=>{if(L.on&&e.target.closest&&e.target.closest('#v-reset-ok'))fetch(`${L.url}/${ROOT}/ids.json`,{method:'DELETE'}).catch(()=>{})});/* booking numbers restart after a reset */
 if(L.on){setStatus('connecting');L.connect();setTimeout(beat,1500)}
 render();
 })();
