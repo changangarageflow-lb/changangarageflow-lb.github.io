@@ -91,7 +91,7 @@ L.join=(first,model)=>{let name=first.trim().replace(/\s+/g,' ').slice(0,24);nam
  L.me={name:n,model,phone:`+961 70 ${rnd(100,999)} ${rnd(100,999)}`,plate:null};lsSet('gf-me',L.me);L.ensureMyCar();V.form=null;log(`${n} joined the live demo with a ${model.replace('Changan ','')}`);save()};
 L.joinPage=()=>`<section class="gf-join"><span class="v-pill">Live class demo</span><h1>Welcome to the Changan service centre</h1><p>For the next few minutes you are a Changan owner. Pick any model: you get a made-up car with a plate and a mileage, so you can book a visit and follow it live while we run the garage on the projector.</p>
  <label class="gf-lab" for="gf-name">Your first name</label><input id="gf-name" class="gf-in" maxlength="24" autocomplete="given-name" placeholder="e.g. Maya">
- <p class="gf-lab">Pick your Changan</p><div class="gf-models">${V.models.map(m=>`<button type="button" class="gf-model" data-model="${esc(m)}" aria-pressed="false">${V.ic('car',22)}<span>${esc(m.replace('Changan ',''))}</span></button>`).join('')}</div>
+ <p class="gf-lab">Pick your Changan</p><div class="gf-models">${V.models.map(m=>`<button type="button" class="gf-model" data-model="${esc(m)}" aria-pressed="false">${GX.carArt(m,m,'sm',{id:'jm'+esc(m).replace(/\W/g,'')})}<span>${esc(m.replace('Changan ',''))}</span></button>`).join('')}</div>
  <p class="v-err" id="gf-err" role="alert"></p><button class="v-btn primary gf-go" id="gf-go">Get my demo car</button><p class="v-hint">No real data: names are only shown inside this demo, and everything is reset after class.</p></section>`;
 L.bindJoin=()=>{let model=null;document.querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>{model=b.dataset.model;document.querySelectorAll('[data-model]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
  $('#gf-go').onclick=()=>{const n=$('#gf-name').value.trim();if(n.length<2)return $('#gf-err').textContent='Type your first name.';if(!model)return $('#gf-err').textContent='Pick a model.';L.join(n,model);location.hash='customer-home';render()}};
@@ -126,7 +126,7 @@ L.go=(room)=>{room=clean(room)||'class';try{localStorage.setItem('gf-room',room)
 L.testLink=()=>{const u=new URL(location.href);u.searchParams.set('garage',ROOM);u.hash='portals';return u.toString()};
 V.chooser=()=>{$('#v-app').className='chooser';$('#v-app').style.setProperty('--acc','#0B457F');const test=ROOM!=='class';
  $('#main').innerHTML=`<section class="gf-signin">
- <div class="gf-brand">${V.ic('wrench',30)}<div><b>GarageFlow</b><span>Changan service centre · ENMG 642 prototype</span></div></div>
+ <div class="gf-shopwrap">${GX.workshop()}</div><div class="gf-brand">${V.ic('wrench',30)}<div><b>GarageFlow</b><span>Changan service centre · ENMG 642 prototype</span></div></div>
  <h1>Sign in</h1><p class="gf-sub">Who are you today? No password needed.</p>
  <div class="gf-roles">${ROLES.map(([k,t,d,h])=>{const P=V.portals[k];return `<a class="gf-role" href="#${h}" style="--acc:${P.color}"><span class="gf-ri">${V.ic(P.icon,26)}</span><span class="gf-rt"><b>${t}</b><small>${d}</small></span>${k==='customer'&&L.me?`<em>${esc(L.me.name)}</em>`:''}<i>→</i></a>`}).join('')}</div>
  <div class="gf-garage ${test?'test':''}"><div><span class="gf-gl">You are in</span><b>${esc(L.gname())}</b><small>${ROOM==='class'?'Shared with everyone who scanned the QR code.':ROOM==='local'?'Changes stay in this browser only.':'Only people with this test link see it. Nothing here reaches the class garage.'}</small></div>
