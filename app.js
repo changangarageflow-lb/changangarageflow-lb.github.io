@@ -22,7 +22,7 @@ const seed=()=>({version:1,wip:2,jobs:[
 ],inventory:[{id:'oil',name:'Engine oil · 5W-30',sku:'LUB-5W30',unit:'litres',stock:12,rop:10,batch:20,lead:1},{id:'filter',name:'Oil filter · Changan',sku:'FLT-024',unit:'units',stock:5,rop:3,batch:8,lead:1},{id:'pads',name:'Brake pad set · Changan UNI-V',sku:'BRK-320',unit:'sets',stock:2,rop:1,batch:3,lead:2},{id:'clutch',name:'Clutch kit · Changan CS75 Plus',sku:'CLT-C200',unit:'kits',stock:0,rop:0,batch:1,lead:3}],orders:[{id:'PO-201',part:'clutch',qty:1,status:'ordered',eta:today(),created:Date.now()-86400000}],events:[]});
 let state;try{state=JSON.parse(localStorage.getItem('garageflow-changan-v2'))}catch{}if(!state||state.version!==1)state=seed();
 let page=location.hash.slice(1)||'overview', scheduleDate=today(), search='', filter='all', jobView='board';
-const save=()=>{try{localStorage.setItem('garageflow-changan-v2',JSON.stringify(state))}catch{toast('Browser storage is unavailable. Export your data to keep changes.')}};
+const save=()=>{try{localStorage.setItem('garageflow-changan-v2',JSON.stringify(state))}catch{}if(window.GFlive)GFlive.push()};
 const log=(text)=>{state.events.unshift({text,at:Date.now()});state.events=state.events.slice(0,40)};
 const notify=(msg)=>{save();render();toast(msg)};
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),3600)}

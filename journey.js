@@ -20,7 +20,7 @@ GX.bgEnsure=()=>{const e=state.ext;if(!e)return;if(e.bgDay===today()&&Array.isAr
 
 /* everything that occupies a workspace on a day: confirmed jobs, other customers' bookings, and times customers have requested */
 GX.holds=d=>state.jobs.filter(j=>j.hold&&j.hold.date===d&&!ACT.includes(j.status)).map(j=>({id:j.id,date:d,start:j.hold.start,hours:j.hours,resource:j.hold.resource,tech:j.hold.tech,family:j.family,customer:j.customer,car:j.car,hold:true}));
-GX.occ=d=>[...state.jobs.filter(o=>!o.resourceReleased&&o.date===d&&ACT.includes(o.status)),...((state.ext&&state.ext.bg)||[]).filter(b=>b.date===d),...GX.holds(d)];
+GX.occ=d=>[...state.jobs.filter(o=>!o.resourceReleased&&o.date===d&&ACT.includes(o.status)).map(o=>{/* a car still on its platform keeps it busy until it is moved */if(d===today()&&o.start!=null&&(['running','qc'].includes(o.status)||(o.status==='done'&&!o.resourceReleased))){const end=Math.max(o.start+o.hours,Math.ceil(GX.nowHour()+0.5));return end>o.start+o.hours?{...o,hours:end-o.start}:o}return o}),...((state.ext&&state.ext.bg)||[]).filter(b=>b.date===d),...GX.holds(d)];
 GX.free=(j,d,t,r,s)=>!GX.occ(d).some(o=>o.id!==j.id&&(o.tech===t||o.resource===r)&&s<o.start+o.hours&&s+j.hours>o.start);
 GX.load=(d,kind='platform')=>{const rs=garageResources(kind),cap=rs.length*(GX.close(d)-openingHour());if(cap<=0)return 1;return GX.occ(d).filter(o=>rs.includes(o.resource)).reduce((s,o)=>s+o.hours,0)/cap};
 GX.techLoad=(t,d)=>GX.occ(d).filter(o=>o.tech===t).reduce((s,o)=>s+o.hours,0);
@@ -29,7 +29,7 @@ GX.techLoad=(t,d)=>GX.occ(d).filter(o=>o.tech===t).reduce((s,o)=>s+o.hours,0);
 const nh=GX.nowHour.bind(GX);GX.realHour=nh;GX.afterHours=()=>{const h=nh(),d=today();return GX.workday(d)&&(h<openingHour()||h>=GX.close(d)-1)};GX.nowHour=function(){return GX.afterHours()?openingHour():nh()};
 /* time slots */
 GX.slotAt=(fam,d,s,hours=1,id='_new')=>{const kind=fam==='body'?'body':'platform';if(s+hours>GX.close(d)||s<openingHour())return null;if(d===today()&&s<GX.nowHour())return null;
- const cand=techs.filter(t=>fam==='maintenance'?t.skill!=='body':t.skill===fam);for(const t of cand)for(const r of garageResources(kind))if(GX.free({id,hours},d,t.id,r,s))return {date:d,start:s,tech:t.id,resource:r};return null};
+ const cand=techs.filter(t=>fam==='maintenance'?t.skill!=='body':t.skill===fam).sort((a,b)=>GX.techLoad(a.id,d)-GX.techLoad(b.id,d));for(const t of cand)for(const r of garageResources(kind))if(GX.free({id,hours},d,t.id,r,s))return {date:d,start:s,tech:t.id,resource:r};return null};
 GX.slots=(fam,d)=>{const out=[];for(let s=openingHour();s<GX.close(d);s++)out.push({s,free:!!GX.slotAt(fam,d,s)});return out};
 GX.setHold=(j,d,s)=>{const a=GX.slotAt(j.family,d,s,j.hours,j.id);if(a){j.hold=a;j.preferredStart=s;log(`${j.id}: customer asked for ${nice(d)} ${clock(s)} (held on ${a.resource})`)}};
 const sg=GX.suggest;GX.suggest=j=>{const h=j.hold;if(h&&h.date>=today()&&!ACT.includes(j.status)){const pd=GX.partsDate(j);if(pd&&pd<=h.date){if(GX.free(j,h.date,h.tech,h.resource,h.start)&&h.start+j.hours<=GX.close(h.date))return {date:h.date,start:h.start,tech:h.tech,resource:h.resource};const a=GX.slotAt(j.family,h.date,h.start,j.hours,j.id);if(a)return a}}return sg(j)};
@@ -91,6 +91,8 @@ GX.ckBars=f=>{const mx=Math.max(...f.M,...f.L,1);return `<div class="j-ck">${f.W
 
 /* check-ups are fixed-price standard work: the price is accepted at booking, so the job only needs a slot */
 const cj=V.createJob;V.createJob=d=>{const j=cj(d);if(j.family==='maintenance'){j.diagnosed=true;j.approval=true;j.status=ready(j)?'ready':'waiting';log(`${j.id}: customer accepted the fixed check-up price ${usd(demoPrices(j).total)}`);save()}return j};
+/* hours as planned keep the agreed price; only a different number of hours reopens the quote */
+const rl=recordLabor;recordLabor=function(id,hours){const j=state.jobs.find(x=>x.id===id);if(j&&Number.isFinite(hours)&&hours===+j.hours&&j.approval&&!j.materialReview){if(j.actualLaborHours===hours)return {changed:false};j.actualLaborHours=hours;j.actual=hours;log(`${id}: ${hours} labour hours, as planned in the quote`);return {changed:true}}return rl(id,hours)};
 /* manager: one queue of everything waiting for the manager, so each role's action shows up here */
 GX.mgrQueue=()=>{const q=[];state.jobs.forEach(j=>{const car=`${esc(j.car)} · ${esc(j.id)}`;
  if(j.blocker){const x=j.extraReq;if(j.blocker.reason==='Extra damage'&&!x)q.push({j,t:'Extra damage found',d:`${esc(j.blocker.note)} · technician estimate ${usd(j.blocker.amount||0)}`,b:`<button class="v-btn primary sm" data-j-send="${esc(j.id)}">Send ${usd(j.blocker.amount||0)} to customer</button>`,c:'warn'});
@@ -112,7 +114,7 @@ const vb=V.bind;V.bind=r=>{vb(r);
 
 /* live activity: what every role just did, so the connection between screens is visible */
 GX.ago2=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'};
-GX.who=t=>/paid .* by |handed back|: (Walk-in|Phone) booking registered/i.test(t)?['Front desk','#B86E00']:/customer (approved|declined|asked|accepted)|: Online booking registered/i.test(t)?['Customer','#0E7C7B']:/pulled by|technician|blocked —|labor hours|: actual /i.test(t)?['Technician','#2F6FDE']:/Owner updated/i.test(t)?['Owner','#5B3FA8']:['Manager','#0B457F'];
+GX.who=t=>/paid .* by |handed back|: (Walk-in|Phone) booking registered/i.test(t)?['Front desk','#B86E00']:/customer (approved|declined|asked|accepted)|: Online booking registered/i.test(t)?['Customer','#0E7C7B']:/pulled by|technician|blocked —|labou?r hours|: actual /i.test(t)?['Technician','#2F6FDE']:/Owner updated/i.test(t)?['Owner','#5B3FA8']:['Manager','#0B457F'];
 GX.feed=(n=8)=>`<ol class="j-feed">${state.events.slice(0,n).map(e=>{const w=GX.who(e.text);return `<li><i style="background:${w[1]}">${w[0][0]}</i><div><b>${esc(e.text)}</b><small>${w[0]} · ${GX.ago2(e.at)}</small></div></li>`}).join('')||'<li class="empty">Actions in any workspace appear here.</li>'}</ol>`;
 const op=V.owner.performance;V.owner.performance=()=>{const html=op(),card=V.card('Live activity across the garage',GX.feed(8)+'<p class="v-hint">Every action in the customer app, front desk, technician board and manager screens lands in the same job record.</p>');const i=html.indexOf('<div class="v-two">');return i<0?html+card:html.slice(0,i)+card+html.slice(i)};
 GX.inbox=()=>{const m=(state.ext.messages||[]).filter(x=>identityKey(x.who)==='nour haddad').slice(0,4);return m.length?V.card('Messages from the garage',`<ol class="j-feed">${m.map(x=>`<li><i style="background:#0E7C7B">${esc(String(x.via||'A')[0])}</i><div><b>${esc(x.text)}</b><small>${esc(x.via)} · ${GX.ago2(x.at)}</small></div></li>`).join('')}</ol>`):''};
@@ -121,4 +123,4 @@ const rp2=V.customer.repairs;V.customer.repairs=()=>{const html=rp2(),inb=GX.inb
 /* keep background bookings fresh and clear the booking banner when leaving My repairs */
 const r0=render;render=function(){gxEnsure();ensureGarageSettings();GX.bgEnsure();const r=V.route();if(V.justBooked&&!(r&&r.p==='customer'&&r.t==='repairs'))V.justBooked=null;r0()};
 })();
-render();
+/* first render happens in live.js */
