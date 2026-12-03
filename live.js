@@ -2,9 +2,13 @@
    a demo car for each student, and a PIN in front of the staff screens. Loaded after journey.js. */
 (function(){
 const DB_URL=(window.GF_DB_URL||'').replace(/\/+$/,'');   // set in config.js
-const STAFF_PIN='642', OWNER_PIN='2026';
-const ROOT='gf';
-const L=window.GFlive={url:DB_URL,on:!!DB_URL,ready:false,tree:{},mirror:{},dirty:false,status:DB_URL?'connecting':'local',people:0};
+/* garages: the class shares one; anyone can open a private test garage that never mixes with it */
+const qs=new URLSearchParams(location.search);
+const clean=r=>String(r||'').trim().toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,'').slice(0,24);
+let ROOM=clean(qs.get('garage'))||clean((()=>{try{return localStorage.getItem('gf-room')}catch{return ''}})())||'class';
+try{localStorage.setItem('gf-room',ROOM)}catch{}
+const ROOT='gf/'+(ROOM==='local'?'class':ROOM);
+const L=window.GFlive={room:ROOM,url:DB_URL,on:!!DB_URL&&ROOM!=='local',ready:false,tree:{},mirror:{},dirty:false,status:DB_URL&&ROOM!=='local'?'connecting':'local',people:0};
 
 /* ---------- who am I ---------- */
 const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -59,7 +63,8 @@ const notifyMine=before=>{if(!L.me||V.route()?.p!=='customer')return;const now=m
 
 /* ---------- connection ---------- */
 const setStatus=s=>{L.status=s;const el=document.getElementById('gf-live');if(el)el.outerHTML=L.badge()};
-L.badge=()=>{const s=L.status,lab=s==='live'?`Live · ${Math.max(1,L.people)} connected`:s==='connecting'?'Connecting…':s==='error'?'Offline · retrying':'Local demo';return `<span id="gf-live" class="gf-live ${s}">${lab}</span>`};
+L.gname=()=>ROOM==='class'?'Class garage':ROOM==='local'?'Practice on this device':`Test garage “${ROOM}”`;
+L.badge=()=>{const s=L.status,n=Math.max(1,L.people),lab=s==='live'?`${L.gname()} · ${n} connected`:s==='connecting'?'Connecting…':s==='error'?'Offline · retrying':L.gname();return `<a id="gf-live" href="#portals" class="gf-live ${s} ${ROOM==='class'?'room-class':'room-test'}" title="Change garage">${esc(lab)}</a>`};
 L.connect=()=>{if(!L.on)return;let es;try{es=new EventSource(`${L.url}/${ROOT}.json`)}catch{setStatus('error');return}
  const onData=(type,e)=>{const d=P(e.data);if(!d)return;if(type==='put')L.tree=d.path==='/'?(d.data||{}):setAt(L.tree,d.path,d.data);else Object.entries(d.data||{}).forEach(([k,v])=>setAt(L.tree,(d.path==='/'?'':d.path)+'/'+k,v));
   if(!L.ready){L.ready=true;setStatus('live');if(!L.tree.jobs){/* empty database: this phone seeds the shared garage */state=seed();delete state.ext;ensureGarageSettings();gxEnsure();GX.bgEnsure();L.mirror={};flush();render();return}}
@@ -68,7 +73,7 @@ L.connect=()=>{if(!L.on)return;let es;try{es=new EventSource(`${L.url}/${ROOT}.j
   if(d.path.startsWith('/presence'))return;applyRemote()};
  es.addEventListener('put',e=>onData('put',e));es.addEventListener('patch',e=>onData('patch',e));
  es.addEventListener('cancel',()=>setStatus('error'));es.onerror=()=>setStatus('error')};
-const countPeople=()=>{const t=Date.now();L.people=Object.values(L.tree.presence||{}).filter(p=>p&&t-p.at<90000).length;const el=document.getElementById('gf-live');if(el&&L.status==='live')el.textContent=`Live · ${Math.max(1,L.people)} connected`};
+const countPeople=()=>{const t=Date.now();L.people=Object.values(L.tree.presence||{}).filter(p=>p&&t-p.at<90000).length;const el=document.getElementById('gf-live');if(el&&L.status==='live')el.textContent=`${L.gname()} · ${Math.max(1,L.people)} connected`};
 const beat=()=>{if(!L.on||!L.ready)return;const r=V.route();fetch(`${L.url}/${ROOT}/presence/${L.devId}.json`,{method:'PUT',body:JSON.stringify({at:Date.now(),role:r?r.p:'chooser',name:L.me?L.me.name:''})}).catch(()=>{})};
 setInterval(beat,30000);setInterval(countPeople,15000);
 
@@ -115,21 +120,32 @@ L.fixMyHolds=()=>{if(!L.me)return;let moved=false;customerJobs().filter(j=>j.hol
 /* technicians pull today's next job; a slot that already passed without the car is skipped (late or no-show) */
 nextPullJob=function(tech){const td=today(),now=GX.nowHour();return state.jobs.filter(j=>j.tech===tech&&j.status==='scheduled'&&j.date===td&&!j.blocker&&!releaseReasons(j).length&&!(j.start!=null&&j.start+j.hours<=now)).sort((a,b)=>(a.start??99)-(b.start??99)||a.created-b.created)[0]};
 
-/* ---------- PIN in front of the staff screens ---------- */
-const need=p=>p==='owner'?'owner':['cashier','tech','manager'].includes(p)?'staff':null;
-L.pinPage=lvl=>`<section class="gf-join gf-pin"><span class="v-pill">${lvl==='owner'?'Owner view':'Team only'}</span><h1>${lvl==='owner'?'Owner dashboard':'Garage staff screens'}</h1><p>${lvl==='owner'?'For the professor and the team. Enter the owner code.':'These screens are run by the team on the projector. Enter the team code.'}</p>
- <input id="gf-pin" class="gf-in" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="Code"><p class="v-err" id="gf-err" role="alert"></p><button class="v-btn primary gf-go" id="gf-unlock">Unlock</button><p class="v-hint">Taking part as a student? <a href="#customer-home">Open the customer app</a>.</p></section>`;
-L.bindPin=lvl=>{const go=()=>{const v=$('#gf-pin').value.trim();if(v===OWNER_PIN||(lvl==='staff'&&v===STAFF_PIN)){L.unlock[lvl]=true;if(v===OWNER_PIN)L.unlock.staff=true;lsSet('gf-unlock',L.unlock);render()}else $('#gf-err').textContent='Wrong code.'};$('#gf-unlock').onclick=go;$('#gf-pin').onkeydown=e=>{if(e.key==='Enter')go()};setTimeout(()=>$('#gf-pin')?.focus(),50)};
-
-/* ---------- chooser and render ---------- */
-const ch=V.chooser;V.chooser=()=>{ch();const main=$('#main');main.querySelectorAll('.v-portal').forEach(a=>{const p=(a.getAttribute('href')||'').slice(1).split('-')[0],lvl=need(p);if(lvl&&!L.unlock[lvl])a.insertAdjacentHTML('beforeend',`<i class="gf-lock">${lvl==='owner'?'Owner code':'Team code'}</i>`);if(p==='customer')a.classList.add('gf-me')});
- const foot=main.querySelector('.v-foot');if(foot)foot.textContent=L.on?'Student prototype for an official Changan service centre in Lebanon · not affiliated with Changan · live demo: everyone who scans the QR code shares the same garage; all data is made up.':'Student prototype for an official Changan service centre in Lebanon · not affiliated with Changan · sample data stays in this browser.';
- const hero=main.querySelector('.v-hero p');if(hero)hero.innerHTML=`Students: open the <b>Customer app</b> and book a visit. The team runs the garage from the staff screens, and everything you do appears there live.`};
+/* ---------- sign-in page: pick a role (no password), and pick the garage ---------- */
+const ROLES=[['customer','I’m a customer','Book a visit for your demo Changan and follow it live.','customer-home'],['cashier','Front desk','Register calls and walk-ins, hand cars back, take payment.','cashier-today'],['tech','Technician','Pull the next ready job and work through its checklist.','tech-board'],['manager','Workshop manager','Triage requests, reserve slots, run the quality check.','manager-overview'],['owner','Garage owner','Performance, demand and the simulator.','owner-performance']];
+L.go=(room)=>{room=clean(room)||'class';try{localStorage.setItem('gf-room',room)}catch{};const u=new URL(location.href);if(room==='class')u.searchParams.delete('garage');else u.searchParams.set('garage',room);u.hash='portals';location.href=u.toString();if(room===ROOM)location.reload()};
+L.testLink=()=>{const u=new URL(location.href);u.searchParams.set('garage',ROOM);u.hash='portals';return u.toString()};
+V.chooser=()=>{$('#v-app').className='chooser';$('#v-app').style.setProperty('--acc','#0B457F');const test=ROOM!=='class';
+ $('#main').innerHTML=`<section class="gf-signin">
+ <div class="gf-brand">${V.ic('wrench',30)}<div><b>GarageFlow</b><span>Changan service centre · ENMG 642 prototype</span></div></div>
+ <h1>Sign in</h1><p class="gf-sub">Who are you today? No password needed.</p>
+ <div class="gf-roles">${ROLES.map(([k,t,d,h])=>{const P=V.portals[k];return `<a class="gf-role" href="#${h}" style="--acc:${P.color}"><span class="gf-ri">${V.ic(P.icon,26)}</span><span class="gf-rt"><b>${t}</b><small>${d}</small></span>${k==='customer'&&L.me?`<em>${esc(L.me.name)}</em>`:''}<i>→</i></a>`}).join('')}</div>
+ <div class="gf-garage ${test?'test':''}"><div><span class="gf-gl">You are in</span><b>${esc(L.gname())}</b><small>${ROOM==='class'?'Shared with everyone who scanned the QR code.':ROOM==='local'?'Changes stay in this browser only.':'Only people with this test link see it. Nothing here reaches the class garage.'}</small></div>
+ ${test?`<div class="gf-gact"><button class="v-btn" id="gf-copy">Copy test link</button><button class="v-btn" id="gf-reset">Reset this garage</button><button class="v-btn primary" id="gf-class">Back to the class garage</button></div>`:`<div class="gf-gact"><input id="gf-room" class="gf-in" maxlength="24" placeholder="Test garage name"><button class="v-btn primary" id="gf-open">Open test garage</button></div>`}</div>
+ ${L.me?`<p class="gf-foot">Signed in on this phone as <b>${esc(L.me.name)}</b> · <button class="gf-link" id="gf-forget">Use a different name</button></p>`:''}
+ <p class="gf-foot">Student prototype for an official Changan service centre in Lebanon · not affiliated with Changan · all data is made up.</p></section>`;
+ $('#crumb').textContent='Sign in';$('#v-portal').textContent='GarageFlow';$('#nav').innerHTML='';$('#v-tabs').innerHTML='';$('#v-whobox').innerHTML='';
+ const g=id=>document.getElementById(id);
+ if(g('gf-open'))g('gf-open').onclick=()=>{const r=clean(g('gf-room').value);if(!r||r==='class'){toast('Type a name for your test garage.');return}L.go(r)};
+ if(g('gf-room'))g('gf-room').onkeydown=e=>{if(e.key==='Enter')g('gf-open').click()};
+ if(g('gf-class'))g('gf-class').onclick=()=>L.go('class');
+ if(g('gf-copy'))g('gf-copy').onclick=()=>{navigator.clipboard?.writeText(L.testLink()).then(()=>toast('Test link copied. Send it to a teammate.'),()=>prompt('Copy this link',L.testLink()))};
+ if(g('gf-reset'))g('gf-reset').onclick=()=>{if(!confirmReset())return;state=seed();delete state.ext;ensureGarageSettings();gxEnsure();GX.bgEnsure();V.form=null;V.done=null;save();if(L.on)fetch(`${L.url}/${ROOT}/ids.json`,{method:'DELETE'}).catch(()=>{});render();toast('This test garage is back to the sample data.')};
+ if(g('gf-forget'))g('gf-forget').onclick=()=>{L.me=null;try{localStorage.removeItem('gf-me')}catch{};render()}};
+const confirmReset=()=>window.confirm(`Reset ${L.gname()} to the sample data? Everyone in it starts over.`);
 const r1=render;render=function(){r1();const top=$('#v-top');if(top&&!$('#gf-live'))top.insertAdjacentHTML('beforeend',L.badge());const r=V.route();if(!r)return;
  if(r.p==='customer'){if(!L.me){$('#main').innerHTML=L.joinPage();$('#nav').innerHTML='';$('#v-tabs').innerHTML='';L.bindJoin();return}L.ensureMyCar();const wb=$('#v-whobox small');if(wb)wb.textContent=L.me.name}
- const lvl=need(r.p);if(lvl&&!L.unlock[lvl]){$('#main').innerHTML=L.pinPage(lvl);$('#nav').innerHTML='';$('#v-tabs').innerHTML=`<a href="#portals">${V.ic('swap',20)}<span>Switch</span></a>`;L.bindPin(lvl)}};
-/* reset: team only, and it resets the shared garage */
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#v-reset')&&!L.unlock.staff){e.stopImmediatePropagation();e.preventDefault();toast('Only the team can reset the live demo.')}},true);
+ const rs=$('#v-reset');if(rs)rs.style.display=r.p==='customer'?'none':''};
+
 
 document.addEventListener('click',e=>{if(L.on&&e.target.closest&&e.target.closest('#v-reset-ok'))fetch(`${L.url}/${ROOT}/ids.json`,{method:'DELETE'}).catch(()=>{})});/* booking numbers restart after a reset */
 if(L.on){setStatus('connecting');L.connect();setTimeout(beat,1500)}
