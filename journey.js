@@ -22,7 +22,11 @@ GX.bgEnsure=()=>{const e=state.ext;if(!e)return;if(e.bgDay===today()&&Array.isAr
 GX.holds=d=>state.jobs.filter(j=>j.hold&&j.hold.date===d&&!ACT.includes(j.status)).map(j=>({id:j.id,date:d,start:j.hold.start,hours:j.hours,resource:j.hold.resource,tech:j.hold.tech,family:j.family,customer:j.customer,car:j.car,hold:true}));
 GX.occ=d=>[...state.jobs.filter(o=>!o.resourceReleased&&o.date===d&&ACT.includes(o.status)).map(o=>{/* a car still on its platform keeps it busy until it is moved */if(d===today()&&o.start!=null&&(['running','qc'].includes(o.status)||(o.status==='done'&&!o.resourceReleased))){const end=Math.max(o.start+o.hours,Math.ceil(GX.nowHour()+0.5));return end>o.start+o.hours?{...o,hours:end-o.start}:o}return o}),...((state.ext&&state.ext.bg)||[]).filter(b=>b.date===d),...GX.holds(d)];
 GX.free=(j,d,t,r,s)=>!GX.occ(d).some(o=>o.id!==j.id&&(o.tech===t||o.resource===r)&&s<o.start+o.hours&&s+j.hours>o.start);
-GX.load=(d,kind='platform')=>{const rs=garageResources(kind),cap=rs.length*(GX.close(d)-openingHour());if(cap<=0)return 1;return GX.occ(d).filter(o=>rs.includes(o.resource)).reduce((s,o)=>s+o.hours,0)/cap};
+/* hours a workspace is actually taken on a day: overlapping bookings counted once, only within opening hours, so it can never pass 100% */
+/* confirmed bookings exactly as the schedule shows them: garage jobs (finished ones included) + other customers' bookings; unconfirmed requests are not counted as booked */
+GX.booked=d=>[...state.jobs.filter(o=>o.date===d&&ACT.includes(o.status)&&o.start!=null&&o.resource),...((state.ext&&state.ext.bg)||[]).filter(b=>b.date===d)];
+GX.busyHours=(d,r)=>{const open=openingHour(),close=GX.close(d);const iv=GX.booked(d).filter(o=>o.resource===r&&o.start!=null).map(o=>[Math.max(open,o.start),Math.min(close,o.start+o.hours)]).filter(([a,b])=>b>a).sort((x,y)=>x[0]-y[0]);let tot=0,cs=null,ce=null;for(const [a,b] of iv){if(cs===null||a>ce){if(cs!==null)tot+=ce-cs;cs=a;ce=b}else ce=Math.max(ce,b)}if(cs!==null)tot+=ce-cs;return tot};
+GX.load=(d,kind='platform')=>{const rs=garageResources(kind),span=GX.close(d)-openingHour(),cap=rs.length*span;if(cap<=0)return 1;return Math.min(1,rs.reduce((s,r)=>s+GX.busyHours(d,r),0)/cap)};
 GX.techLoad=(t,d)=>GX.occ(d).filter(o=>o.tech===t).reduce((s,o)=>s+o.hours,0);
 
 /* demo clock: outside working hours the demo day restarts at opening time, so the walkthrough can be rehearsed any time */
@@ -37,10 +41,12 @@ const sg=GX.suggest;GX.suggest=j=>{const h=j.hold;if(h&&h.date>=today()&&!ACT.in
 /* the inspection visit happens at the time the customer picked */
 const gv=GX.visit;GX.visit=j=>{const h=j.hold;if(h&&h.date>=today())return {date:h.date,start:h.start};return gv(j)};
 /* booking step 4: days that fill up, and the free times of the chosen day */
-GX.cellOcc=(d,kind,h)=>{const rs=garageResources(kind);if(!rs.length)return 1;return GX.occ(d).filter(o=>rs.includes(o.resource)&&o.start<h+1&&o.start+o.hours>h).length/rs.length};
+GX.cellOcc=(d,kind,h)=>{const rs=garageResources(kind);if(!rs.length)return 1;return new Set(GX.occ(d).filter(o=>rs.includes(o.resource)&&o.start<h+1&&o.start+o.hours>h).map(o=>o.resource)).size/rs.length};
+/* a day's label comes from the free hours the customer sees: quiet = at least 3/4 of the day still free, busy = a third or less */
+GX.dayState=(fam,d)=>{const free=GX.slots(fam,d).filter(x=>x.free).length,span=GX.close(d)-openingHour();return free===0?'full':free/span<=.34?'busy':free/span>=.75?'quiet':'ok'};
 GX.dayPicker=f=>{const fam=f.family,kind=fam==='body'?'body':'platform';
  const days=[...(GX.workday(today())&&GX.nowHour()<GX.close(today())-1?[today()]:[]),...GX.days(10)].slice(0,10);
- const cards=days.map(d=>{const sl=GX.slots(fam,d),free=sl.filter(x=>x.free).length,l=GX.load(d,kind),st=free===0?'full':l>=.75?'busy':l<.5?'quiet':'ok',[wd,dn,mo]=nice(d).split(' ');
+ const cards=days.map(d=>{const sl=GX.slots(fam,d),free=sl.filter(x=>x.free).length,st=GX.dayState(fam,d),[wd,dn,mo]=nice(d).split(' ');
   const cells=[];for(let h=openingHour();h<GX.close(d);h++){const o=GX.cellOcc(d,kind,h);cells.push(`<i class="${o>=1?'c2':o>0?'c1':'c0'}"></i>`)}
   return `<button type="button" class="j-day ${st}" data-day="${d}" aria-pressed="${f.day===d}" ${free===0?'disabled':''}><span class="j-dn">${d===today()?'Today':wd}</span><b>${dn} ${mo||''}</b><span class="j-hb" aria-hidden="true">${cells.join('')}</span><em>${free===0?'Full':st==='busy'?free+' h free · busy':st==='quiet'?free+' h free · quiet':free+' h free'}</em></button>`}).join('');
  let slots='';if(f.day){const sl=GX.slots(fam,f.day),chip=x=>x.free?`<button type="button" class="j-slot" data-slot="${x.s}" aria-pressed="${f.slot===x.s}">${clock(x.s)}</button>`:`<button type="button" class="j-slot off" disabled aria-label="${clock(x.s)} booked">${clock(x.s)}<small>Booked</small></button>`;
