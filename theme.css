@@ -114,3 +114,18 @@ body.v3 h1,body.v3 h2,body.v3 h3,.v-kpi b,.gf-signin h1,.v-car-n b{font-family:'
 .gx-now-car{float:right;margin:-6px 0 4px 12px;filter:drop-shadow(0 10px 12px rgba(11,31,58,.18))}.gx-now-car .gx-car{width:200px;height:auto}
 @media (max-width:860px){.gx-now-car{float:none;margin:0 0 6px}.gx-now-car .gx-car{width:180px}}
 @media (max-width:520px){.gx-road li span{visibility:hidden;height:0}.gx-road li.now span{visibility:visible;height:auto;white-space:nowrap}.gx-road li:first-child.now span{text-align:left}}
+
+/* real photos with illustration fallback */
+.gx-pic{position:relative;display:block;overflow:hidden}.gx-pic img{display:block;width:100%;height:100%;object-fit:cover}.gx-pic>svg{display:none}
+.gx-pic.fail img{display:none}.gx-pic.fail>svg{display:block;margin:auto}
+.gx-pic-lg{width:100%;height:100%}.gx-pic-md{width:220px;height:140px;border-radius:14px}.gx-pic-sm{width:100%;height:76px;border-radius:10px}
+.gx-car-stage{padding:0;display:block;height:210px;background:#DCE5F0}.gx-car-stage::before{display:none}.gx-car-stage .gx-pic.fail{display:grid;place-items:end center;padding-bottom:10px;background:linear-gradient(180deg,#E7EEF7,#DCE5F0)}
+.gx-car-stage .gx-pic img{animation:gxfade .6s ease both}@keyframes gxfade{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+.gx-car-stage::after{content:"";position:absolute;inset:auto 0 0 0;height:60px;background:linear-gradient(180deg,transparent,rgba(11,31,58,.35));pointer-events:none}
+.gx-credit{position:absolute;right:8px;bottom:6px;z-index:2;font-size:10px;color:#fff;text-decoration:none;background:rgba(0,0,0,.35);border-radius:6px;padding:2px 6px}
+.gf-model .gx-pic-sm{height:70px;margin-bottom:4px}.gf-model .gx-pic.fail>svg{width:110px;height:auto}
+.v-chip .gx-pic-sm{width:64px;height:40px;border-radius:7px;display:inline-block;vertical-align:middle}.v-chip .gx-pic.fail>svg{width:64px;height:auto}
+.gx-job-car .gx-pic-sm{width:84px;height:54px}
+.gx-now-car .gx-pic-md{width:200px;height:128px}
+.gx-credits ul{padding-left:18px;margin:8px 0 0}.gx-credits li{margin:4px 0;font-size:14px}.gx-credits p{margin:0;color:#475668}
+@media (max-width:860px){.gx-car-stage{height:190px}.gx-now-car .gx-pic-md{width:100%;height:170px}.gx-job-car .gx-pic-sm{width:68px;height:44px}}

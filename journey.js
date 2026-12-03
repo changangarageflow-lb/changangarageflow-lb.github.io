@@ -49,7 +49,7 @@ GX.dayPicker=f=>{const fam=f.family,kind=fam==='body'?'body':'platform';
  return `${GX.afterHours()?`<p class="j-demo">${V.ic('clock',15)} Outside opening hours: today’s times are shown from ${clock(openingHour())}.</p>`:''}<div class="j-days">${cards}</div><div class="j-leg"><span><i class="c0"></i>Free hour</span><span><i class="c1"></i>Partly booked</span><span><i class="c2"></i>Fully booked</span></div><p class="v-hint">Green days are quieter${fam==='maintenance'?' and come with a free car wash':''}. Full days cannot be picked.</p>${slots}`};
 
 /* customer: pick one of my cars */
-GX.myCarChips=f=>{const vs=GX.myVehicles();if(!vs.length)return '';return `<p class="v-q">Which car?</p><div class="v-chips">${vs.map((v,i)=>`<button type="button" class="v-chip" data-mycar="${i}" aria-pressed="${f.plate===v.plate}">${GX.carArt(v.model,v.plate,'sm',{id:'mcc'+i})}<span>${esc(v.model.replace('Changan ',''))} · ${esc(v.plate)}</span></button>`).join('')}</div>`};
+GX.myCarChips=f=>{const vs=GX.myVehicles();if(!vs.length)return '';return `<p class="v-q">Which car?</p><div class="v-chips">${vs.map((v,i)=>`<button type="button" class="v-chip" data-mycar="${i}" aria-pressed="${f.plate===v.plate}">${GX.carPic(v.model,v.plate,'sm','mcc'+i)}<span>${esc(v.model.replace('Changan ',''))} · ${esc(v.plate)}</span></button>`).join('')}</div>`};
 
 /* customer: what each car is doing now */
 const norm=p=>String(p||'').replace(/\s/g,'').toUpperCase();
