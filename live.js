@@ -67,7 +67,7 @@ L.connect=()=>{if(!L.on)return;let es;try{es=new EventSource(`${L.url}/${ROOT}.j
   if(L.tree.presence)countPeople();
   if(d.path.startsWith('/presence'))return;applyRemote()};
  es.addEventListener('put',e=>onData('put',e));es.addEventListener('patch',e=>onData('patch',e));
- es.addEventListener('cancel',()=>setStatus('error'));es.onerror=()=>{if(L.status!=='connecting')setStatus('error')}};
+ es.addEventListener('cancel',()=>setStatus('error'));es.onerror=()=>setStatus('error')};
 const countPeople=()=>{const t=Date.now();L.people=Object.values(L.tree.presence||{}).filter(p=>p&&t-p.at<90000).length;const el=document.getElementById('gf-live');if(el&&L.status==='live')el.textContent=`Live · ${Math.max(1,L.people)} connected`};
 const beat=()=>{if(!L.on||!L.ready)return;const r=V.route();fetch(`${L.url}/${ROOT}/presence/${L.devId}.json`,{method:'PUT',body:JSON.stringify({at:Date.now(),role:r?r.p:'chooser',name:L.me?L.me.name:''})}).catch(()=>{})};
 setInterval(beat,30000);setInterval(countPeople,15000);
